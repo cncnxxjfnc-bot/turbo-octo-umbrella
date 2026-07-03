@@ -1,0 +1,57 @@
+name: System-Diagnostics-Windows
+
+on:
+  workflow_dispatch:
+
+jobs:
+  diagnostic-run:
+    runs-on: windows-latest
+    timeout-minutes: 360
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Initialize Environment
+        shell: pwsh
+        run: |
+          Write-Host "Initializing diagnostic environment..."
+          Get-ComputerInfo | Out-File computerinfo.txt
+
+      - name: Collect Initial Diagnostics
+        shell: pwsh
+        run: |
+          Get-Service | Out-File services.txt
+          Get-Process | Sort CPU -Descending | Select-Object -First 100 | Out-File processes.txt
+          Get-EventLog -LogName System -Newest 500 | Out-File system-events.txt
+
+      - name: Long Running Diagnostics
+        shell: pwsh
+        run: |
+          $EndTime = (Get-Date).AddHours(6)
+
+          while ((Get-Date) -lt $EndTime) {
+              $Time = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
+
+              Write-Host "[$Time] Diagnostics running..."
+
+              Add-Content heartbeat.log "[$Time] Runner is alive."
+
+              Get-Process |
+                  Sort-Object CPU -Descending |
+                  Select-Object -First 20 |
+                  Out-File top-processes.txt
+
+              Start-Sleep -Seconds 60
+          }
+
+      - name: Upload Diagnostic Files
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: diagnostics
+          path: |
+            *.txt
+            *.log
+          if-no-files-found: warn
+          compression-level: 6
